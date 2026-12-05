@@ -59,6 +59,7 @@ patch_sb_file(){
     $0 == "restartsb && sbshare > /dev/null 2>&1" { print "sync_sb_from_template" }
     { print }
     ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    chmod 755 "$f"  # awk 输出重定向生成的新文件默认 644，mv 会丢掉可执行位；sb 必须是可执行文件
   fi
   bash -n "$f" || { red "补丁后语法检查失败，已恢复备份"; cp "$f.bak.yg-users" "$f"; return 1; }
   grep -q '17\. 多用户管理' "$f" \

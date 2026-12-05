@@ -1,5 +1,15 @@
 # Sing-box-yg 多用户管理 v2（多用户共用主节点端口）
 
+## v2.0.2 更新（2026-12-05）
+
+修复一个 v2.0.1 引入的回归：**装完/更新后 `sb` 报 `/usr/bin/sb: Permission denied`**。
+原因：`install.sh` 第 5 步用 `awk … > "$f.tmp" && mv "$f.tmp" "$f"` 改文件，
+重定向生成的新文件默认是 644，`mv` 替换后 `/usr/bin/sb` 丢了可执行位
+（v2.0.0 的 1–4 步都用 `sed -i`，`sed -i` 会保留原文件权限，所以没出问题）。
+修复：第 5 步 `mv` 之后补 `chmod 755`。已中招的直接在 VPS 上跑
+`chmod +x /usr/bin/sb` 就好，不用重装；手动把 `sb.sh` 拷到 `/usr/bin/sb`
+的，也记得补这一步（GitHub 网页上传/下载下来的文件默认也是 644）。
+
 ## v2.0.1 更新（2026-12-05）
 
 修复一个 v2.0.0 的 bug：**装了多用户之后，sb 菜单里换 Reality 伪装域名、换端口、换 VMess 路径都不生效**。
@@ -41,7 +51,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `sb-users.sh` | 多用户管理 companion 脚本（核心，v2.0.1），安装后放在 `/usr/bin/sb-users` |
+| `sb-users.sh` | 多用户管理 companion 脚本（核心，v2.0.2），安装后放在 `/usr/bin/sb-users` |
 | `install.sh` | 安装脚本：装 companion，并给原 `sb` 打补丁；也可单独给一份 sb 脚本打补丁 |
 | `sb.sh` | 打好补丁的 sb 脚本（可直接放到 `/usr/bin/sb` 替换原脚本） |
 | `sb-original.sh` | 原脚本参考副本（v26.4.11 时期，4468 行），**不要改动**，只用来对照和重新打补丁 |
@@ -218,7 +228,7 @@ v1 是“每用户独立端口 + 每用户 Reality 密钥对”的设计，v2 �
 
 ## 验证结果（2026-12-03，沙箱实测，sing-box 1.14.7 真实内核）
 
-- `bash -n`：`sb-users.sh`（v2.0.1，590 行）通过；`sb.sh`（v2.0.1 补丁版）与 `install.sh` 通过。
+- `bash -n`：`sb-users.sh`（v2.0.2，590 行）通过；`sb.sh`（v2.0.2 补丁版）与 `install.sh` 通过。
 - 用从原脚本 `sb11.json` 模板提取的真实基础配置测试（5 个主入站真实 tag 与结构、
   主 UUID、Reality 密钥对、自签证书、sniff + 最后 direct 兜底的路由规则）：
   - **加 2 个用户 + sync**：`sing-box check` 通过；用户进入 5 个主入站（主用户在前、无 name）、
@@ -260,6 +270,11 @@ v1 是“每用户独立端口 + 每用户 Reality 密钥对”的设计，v2 �
   另：环回目标无法区分“走 direct-u-alice”与“走 direct 兜底”
   （内核对环回目标一律用 127.0.0.1 作源地址），分流结论以服务端
   `router: match[N] auth_user=… => route(…)` 的 debug 日志为准。
+
+## v2.0.2 验证（2026-12-05）
+
+- 在沙箱里对一份 755 的 sb 脚本跑 `install.sh patch`，打完补丁后文件仍是 755
+  （修复前会变成 644）；补丁内容与手工打好补丁的 `sb.sh` 用 `diff` 比对完全一致。
 
 ## v2.0.1 验证（2026-12-05，沙箱实测）
 
