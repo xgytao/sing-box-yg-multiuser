@@ -7,7 +7,7 @@
 #                              配置重生成后自动同步用户）
 #   ./install.sh patch <文件>  只给指定的 sb 脚本文件打补丁（不安装其它东西）
 #
-# 打补丁只改 5 处（其余一字不动），并先备份原文件为 <原文件>.bak.yg-users，
+# 打补丁只改 6 处（其余一字不动），并先备份原文件为 <原文件>.bak.yg-users，
 # 打完做 bash -n 语法检查和关键点验证，失败自动恢复备份。
 # ==============================================================================
 red(){ echo -e "\033[31m\033[01m$1\033[0m";}
@@ -61,11 +61,22 @@ patch_sb_file(){
     ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
     chmod 755 "$f"  # awk 输出重定向生成的新文件默认 644，mv 会丢掉可执行位；sb 必须是可执行文件
   fi
+  # 6) v2.0.3 修复：sbymfl（分流域名显示）按下标读 .route.rules[1..6]，
+  #    但 sync 把用户规则（auth_user）插在 rules[0]（sniff）之后，分流规则整体后移，
+  #    下标就指到用户规则上（没有 domain_suffix/geosite），join(null) 报
+  #    "Cannot iterate over null"，分流显示的值也是错位的。
+  #    改成先滤掉用户规则再按下标读，并给 join 加 // [] 兜底（规则缺失时返回空串，不报错）。
+  if ! grep -q 'map(select(.auth_user == null))' "$f"; then
+    sed -i 's#\.route\.rules\[\([0-9]\)\]#(.route.rules | map(select(.auth_user == null)))[\1]#g' "$f"
+    sed -i 's#\.domain_suffix | join(" ")#.domain_suffix // [] | join(" ")#g' "$f"
+    sed -i 's#\.geosite | join(" ")#.geosite // [] | join(" ")#g' "$f"
+  fi
   bash -n "$f" || { red "补丁后语法检查失败，已恢复备份"; cp "$f.bak.yg-users" "$f"; return 1; }
   grep -q '17\. 多用户管理' "$f" \
     && grep -q '^17 ) sb-users' "$f" \
     && grep -q 'sb-users sync' "$f" \
     && grep -q 'sync_sb_from_template' "$f" \
+    && grep -q 'map(select(.auth_user == null))' "$f" \
     && grep -q '请输入数字【0-17】' "$f" \
     || { red "补丁验证失败，已恢复备份"; cp "$f.bak.yg-users" "$f"; return 1; }
   green "已打补丁：$f（备份：$f.bak.yg-users）"

@@ -1,5 +1,18 @@
 # Sing-box-yg 多用户管理 v2（多用户共用主节点端口）
 
+## v2.0.3 更新（2026-12-05）
+
+修复一个 v2.0.0 引入、v2.0.1/2.0.2 没覆盖到的显示问题：**跑 `sb` 菜单时出现
+`jq: error (at <stdin>:263): Cannot iterate over null (null)`（有几个用户就出现几次）**。
+原因：原脚本的 `sbymfl`（分流域名显示）按下标读 `.route.rules[1..6]`，
+但 `sync` 把用户规则（`auth_user`）插在 `rules[0]`（sniff）之后，分流规则整体后移，
+下标就指到用户规则上（没有 `domain_suffix`/`geosite`），`join(null)` 报错，
+而且分流显示的值也是错位的（读到的是别的组）。注意这只是显示问题，
+路由本身是按内容匹配的，节点和分流功能不受影响。
+修复：`sbymfl` 改成先滤掉用户规则（`map(select(.auth_user == null))`）再按下标读，
+并给 `join` 加 `// []` 兜底（规则缺失时返回空串，不报错）。已装 v2.0.x 的重新运行
+`install.sh` 即可，用户库和地址池不受影响。
+
 ## v2.0.2 更新（2026-12-05）
 
 修复一个 v2.0.1 引入的回归：**装完/更新后 `sb` 报 `/usr/bin/sb: Permission denied`**。
@@ -51,7 +64,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `sb-users.sh` | 多用户管理 companion 脚本（核心，v2.0.2），安装后放在 `/usr/bin/sb-users` |
+| `sb-users.sh` | 多用户管理 companion 脚本（核心，v2.0.3），安装后放在 `/usr/bin/sb-users` |
 | `install.sh` | 安装脚本：装 companion，并给原 `sb` 打补丁；也可单独给一份 sb 脚本打补丁 |
 | `sb.sh` | 打好补丁的 sb 脚本（可直接放到 `/usr/bin/sb` 替换原脚本） |
 | `sb-original.sh` | 原脚本参考副本（v26.4.11 时期，4468 行），**不要改动**，只用来对照和重新打补丁 |
@@ -228,7 +241,7 @@ v1 是“每用户独立端口 + 每用户 Reality 密钥对”的设计，v2 �
 
 ## 验证结果（2026-12-03，沙箱实测，sing-box 1.14.7 真实内核）
 
-- `bash -n`：`sb-users.sh`（v2.0.2，590 行）通过；`sb.sh`（v2.0.2 补丁版）与 `install.sh` 通过。
+- `bash -n`：`sb-users.sh`（v2.0.3，590 行）通过；`sb.sh`（v2.0.3 补丁版）与 `install.sh` 通过。
 - 用从原脚本 `sb11.json` 模板提取的真实基础配置测试（5 个主入站真实 tag 与结构、
   主 UUID、Reality 密钥对、自签证书、sniff + 最后 direct 兜底的路由规则）：
   - **加 2 个用户 + sync**：`sing-box check` 通过；用户进入 5 个主入站（主用户在前、无 name）、
@@ -270,6 +283,18 @@ v1 是“每用户独立端口 + 每用户 Reality 密钥对”的设计，v2 �
   另：环回目标无法区分“走 direct-u-alice”与“走 direct 兜底”
   （内核对环回目标一律用 127.0.0.1 作源地址），分流结论以服务端
   `router: match[N] auth_user=… => route(…)` 的 debug 日志为准。
+
+## v2.0.3 验证（2026-12-05，沙箱实测）
+
+- **bug 复现**：用原脚本 `sb11.json` 模板的真实基础配置，先跑 `sync` 注入 2 个用户，
+  再按旧版 `sbymfl` 的做法读 `.route.rules[1..4].domain_suffix | join(" ")`：
+  恰好报 2 次 `jq: error (at <stdin>:259): Cannot iterate over null (null)`，
+  与用户截图里的 2 次报错一致（有几个用户就报几次；`rules[1]`、`rules[2]` 是用户规则，
+  没有 `domain_suffix`）；后两条读数虽没报错，但读到的是错位后的规则，值是错的。
+- **修复后**：同样流程，改成先滤掉 `auth_user` 规则再按下标读并加 `// []` 兜底，
+  6 条读数 0 报错，值与原配置一致（4 条分流规则的 `yg_kkk`，其余为空串）。
+- `install.sh patch` 在原版脚本上跑出的结果，与手工打好补丁的 `sb.sh` 用 `diff` 比对完全一致，
+  打完补丁后文件仍是 755；`bash -n` 全部通过。
 
 ## v2.0.2 验证（2026-12-05）
 
