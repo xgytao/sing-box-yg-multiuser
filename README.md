@@ -1,5 +1,17 @@
 # Sing-box-yg 多用户管理 v2（多用户共用主节点端口）
 
+## v2.0.1 更新（2026-12-05）
+
+修复一个 v2.0.0 的 bug：**装了多用户之后，sb 菜单里换 Reality 伪装域名、换端口、换 VMess 路径都不生效**。
+原因：原脚本这些功能是按行号 sed 改 `sb.json`（比如 Reality 域名在第 23/27 行），
+但 `sb-users sync` 用 jq 重排并注入用户后，`sb.json` 的行号变了（sb11 模板光重排就差 2 行，
+每注入 1 个用户又往后推 5 行），行号 sed 就改错行或改不上；模板 `sb10/sb11.json` 行号没变，
+所以模板被改了、运行中的 `sb.json` 没变，看起来就是“改了也不生效”，菜单 9 和 `sb-users show`
+显示的还是旧内容。修复：`changeym`、`changeport`、`changeuuid` 每次重启前，
+先把当前模板拷回 `sb.json` 再同步用户（`changewg`/`changef` 等函数本来就是这么做的），
+`install.sh` 打补丁时也会自动加上这个修复。已装 v2.0.0 的直接重新运行 `install.sh` 即可，
+用户库和地址池不受影响。
+
 给勇哥（yonggekkk）的 sing-box 五合一 VPS 脚本（https://github.com/yonggekkk/sing-box-yg）
 加一个多用户管理系统：**多个用户共用主节点的 5 个端口
 （VLESS-Reality、VMess-WS、Hysteria2、TUIC、AnyTLS），不同用户只改变 UUID；
@@ -29,7 +41,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `sb-users.sh` | 多用户管理 companion 脚本（核心，v2.0.0），安装后放在 `/usr/bin/sb-users` |
+| `sb-users.sh` | 多用户管理 companion 脚本（核心，v2.0.1），安装后放在 `/usr/bin/sb-users` |
 | `install.sh` | 安装脚本：装 companion，并给原 `sb` 打补丁；也可单独给一份 sb 脚本打补丁 |
 | `sb.sh` | 打好补丁的 sb 脚本（可直接放到 `/usr/bin/sb` 替换原脚本） |
 | `sb-original.sh` | 原脚本参考副本（v26.4.11 时期，4468 行），**不要改动**，只用来对照和重新打补丁 |
@@ -206,7 +218,7 @@ v1 是“每用户独立端口 + 每用户 Reality 密钥对”的设计，v2 �
 
 ## 验证结果（2026-12-03，沙箱实测，sing-box 1.14.7 真实内核）
 
-- `bash -n`：`sb-users.sh`（v2.0.0，590 行）通过。
+- `bash -n`：`sb-users.sh`（v2.0.1，590 行）通过；`sb.sh`（v2.0.1 补丁版）与 `install.sh` 通过。
 - 用从原脚本 `sb11.json` 模板提取的真实基础配置测试（5 个主入站真实 tag 与结构、
   主 UUID、Reality 密钥对、自签证书、sniff + 最后 direct 兜底的路由规则）：
   - **加 2 个用户 + sync**：`sing-box check` 通过；用户进入 5 个主入站（主用户在前、无 name）、
@@ -248,3 +260,17 @@ v1 是“每用户独立端口 + 每用户 Reality 密钥对”的设计，v2 �
   另：环回目标无法区分“走 direct-u-alice”与“走 direct 兜底”
   （内核对环回目标一律用 127.0.0.1 作源地址），分流结论以服务端
   `router: match[N] auth_user=… => route(…)` 的 debug 日志为准。
+
+## v2.0.1 验证（2026-12-05，沙箱实测）
+
+- **bug 复现**：用原脚本 `sb11.json` 模板的真实基础配置，先跑 `sync` 注入 1 个用户，
+  再按旧版 `changeym` 的做法对三份文件做行号 sed（23/27 行换 Reality 域名）：
+  模板被改成新域名，但 `sb.json` 里还是旧域名——`sb.json` 经 jq 重排后
+  `server_name` 已不在 23 行（sb11 模板光重排就差 2 行，加 1 个用户又推后 5 行，
+  实测在 26 行），sed 改的是 `],` 与 `"reality": {` 这两行，什么都没改成。
+  VMess 换端口（41 行 sed）同样复现：模板端口变了，`sb.json` 还是旧端口。
+- **修复后**：同样流程，模板 sed 后拷回 `sb.json` 再 `sync`，
+  `sb.json` 里的域名与端口都变成新值，用户仍在（5 个主入站、专用出站、
+  `auth_user` 规则齐全），`sb-users show` 显示的 `sni=` 也是新域名。
+- `install.sh patch` 在原版脚本上跑出的结果，与手工打好补丁的 `sb.sh` 用 `diff` 比对完全一致；
+  `bash -n` 全部通过。

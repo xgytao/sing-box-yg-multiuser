@@ -7,7 +7,7 @@
 #                              配置重生成后自动同步用户）
 #   ./install.sh patch <文件>  只给指定的 sb 脚本文件打补丁（不安装其它东西）
 #
-# 打补丁只改 4 处（其余一字不动），并先备份原文件为 <原文件>.bak.yg-users，
+# 打补丁只改 5 处（其余一字不动），并先备份原文件为 <原文件>.bak.yg-users，
 # 打完做 bash -n 语法检查和关键点验证，失败自动恢复备份。
 # ==============================================================================
 red(){ echo -e "\033[31m\033[01m$1\033[0m";}
@@ -37,10 +37,34 @@ patch_sb_file(){
   if ! grep -q 'sb-users sync' "$f"; then
     sed -i '\|^cp /etc/s-box/sb${num}\.json /etc/s-box/sb\.json$|a if [ -x /usr/bin/sb-users ]; then /usr/bin/sb-users sync >/dev/null 2>\&1; fi' "$f"
   fi
+  # 5) v2.0.1 修复：changeym（换 Reality 域名/证书）、changeport（换端口）、changeuuid（换 VMess 路径）
+  #    这些函数按行号 sed 改 sb.json，但 sb.json 经 sb-users sync 用 jq 重排并注入用户后行号已变，
+  #    行号 sed 会改错行或改不上（模板 sb10/sb11.json 行号未变，sed 改模板是对的）。
+  #    在每次重启前把当前模板拷回 sb.json 再同步用户，保证改动生效。
+  #    （changewg/changef 等函数本来就是这么做的；upsbcroe 那处重复一次也无害，sync 是幂等的。）
+  if ! grep -q 'sync_sb_from_template' "$f"; then
+    awk '
+    /^changeym\(\)\{/ && !helper_done {
+      print "# 多用户版补丁：sb.json 经 sb-users sync 用 jq 重排并注入用户后，行号已变，"
+      print "# 原脚本按行号 sed 改 sb.json 会改错行或改不上（模板 sb10/sb11.json 行号未变，sed 改模板是对的）。"
+      print "# 在重启前把当前模板拷回 sb.json 再同步用户，保证改动生效（changewg/changef 等函数本来就是这么做的）。"
+      print "sync_sb_from_template(){"
+      print "[[ \"$sbnh\" == \"1.10\" ]] && num=10 || num=11"
+      print "cp /etc/s-box/sb${num}.json /etc/s-box/sb.json"
+      print "if [ -x /usr/bin/sb-users ]; then /usr/bin/sb-users sync >/dev/null 2>&1; fi"
+      print "}"
+      print ""
+      helper_done=1
+    }
+    $0 == "restartsb && sbshare > /dev/null 2>&1" { print "sync_sb_from_template" }
+    { print }
+    ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+  fi
   bash -n "$f" || { red "补丁后语法检查失败，已恢复备份"; cp "$f.bak.yg-users" "$f"; return 1; }
   grep -q '17\. 多用户管理' "$f" \
     && grep -q '^17 ) sb-users' "$f" \
     && grep -q 'sb-users sync' "$f" \
+    && grep -q 'sync_sb_from_template' "$f" \
     && grep -q '请输入数字【0-17】' "$f" \
     || { red "补丁验证失败，已恢复备份"; cp "$f.bak.yg-users" "$f"; return 1; }
   green "已打补丁：$f（备份：$f.bak.yg-users）"

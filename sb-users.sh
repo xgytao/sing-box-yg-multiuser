@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# sb-users — Sing-box-yg（勇哥五合一）多用户管理 companion 脚本 v2.0.0
+# sb-users — Sing-box-yg（勇哥五合一）多用户管理 companion 脚本 v2.0.1
 #
 # 配合原版 sb.sh 使用，不改动原脚本的安装与配置生成逻辑。
 # 多用户共用主节点的 5 个端口（VLESS-Reality / VMess-WS / Hysteria2 / TUIC / AnyTLS），

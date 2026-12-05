@@ -2552,6 +2552,15 @@ red "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 echo
 }
 
+# 多用户版补丁：sb.json 经 sb-users sync 用 jq 重排并注入用户后，行号已变，
+# 原脚本按行号 sed 改 sb.json 会改错行或改不上（模板 sb10/sb11.json 行号未变，sed 改模板是对的）。
+# 在重启前把当前模板拷回 sb.json 再同步用户，保证改动生效（changewg/changef 等函数本来就是这么做的）。
+sync_sb_from_template(){
+[[ "$sbnh" == "1.10" ]] && num=10 || num=11
+cp /etc/s-box/sb${num}.json /etc/s-box/sb.json
+if [ -x /usr/bin/sb-users ]; then /usr/bin/sb-users sync >/dev/null 2>&1; fi
+}
+
 changeym(){
 [ -f /root/ygkkkca/ca.log ] && ymzs="$yellow切换为域名证书：$(cat /root/ygkkkca/ca.log 2>/dev/null)$plain" || ymzs="$yellow未申请域名证书，无法切换$plain"
 vl_na="正在使用的域名：$(sed 's://.*::g' /etc/s-box/sb.json | jq -r '.inbounds[0].tls.server_name')。$yellow更换符合reality要求的域名，不支持证书域名$plain"
@@ -2586,6 +2595,7 @@ b=$(sed 's://.*::g' /etc/s-box/sb.json | jq -r '.inbounds[0].tls.reality.handsha
 c=$(cat /etc/s-box/vl_reality.txt | cut -d'=' -f5 | cut -d'&' -f1)
 echo $sbfiles | xargs -n1 sed -i "23s/$a/$ym_vl_re/"
 echo $sbfiles | xargs -n1 sed -i "27s/$b/$ym_vl_re/"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 blue "Vless-reality域名证书更换完毕"
 elif [ "$menu" = "2" ]; then
@@ -2607,6 +2617,7 @@ echo $sbfiles | xargs -n1 sed -i "55s#$a#$a_a#"
 echo $sbfiles | xargs -n1 sed -i "56s#$b#$b_b#"
 echo $sbfiles | xargs -n1 sed -i "57s#$c#$c_c#"
 echo $sbfiles | xargs -n1 sed -i "58s#$d#$d_d#"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 blue "vmess-ws协议域名证书更换完毕"
 echo
@@ -2631,6 +2642,7 @@ d_d='/etc/s-box/private.key'
 fi
 echo $sbfiles | xargs -n1 sed -i "79s#$c#$c_c#"
 echo $sbfiles | xargs -n1 sed -i "80s#$d#$d_d#"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 blue "Hysteria2协议域名证书更换完毕"
 else
@@ -2649,6 +2661,7 @@ d_d='/etc/s-box/private.key'
 fi
 echo $sbfiles | xargs -n1 sed -i "102s#$c#$c_c#"
 echo $sbfiles | xargs -n1 sed -i "103s#$d#$d_d#"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 blue "Tuic5协议域名证书更换完毕"
 else
@@ -2667,6 +2680,7 @@ d_d='/etc/s-box/private.key'
 fi
 echo $sbfiles | xargs -n1 sed -i "119s#$c#$c_c#"
 echo $sbfiles | xargs -n1 sed -i "120s#$d#$d_d#"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 blue "Anytls协议域名证书更换完毕"
 else
@@ -2765,18 +2779,21 @@ readp "请选择要变更端口的协议：" menu
 if [ "$menu" = "1" ]; then
 vlport
 echo $sbfiles | xargs -n1 sed -i "14s/$vl_port/$port_vl_re/"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 blue "Vless-reality端口更改完成"
 echo
 elif [ "$menu" = "5" ]; then
 anport
 echo $sbfiles | xargs -n1 sed -i "110s/$an_port/$port_an/"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 blue "Anytls端口更改完成"
 echo
 elif [ "$menu" = "2" ]; then
 vmport
 echo $sbfiles | xargs -n1 sed -i "41s/$vm_port/$port_vm_ws/"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 blue "Vmess-ws端口更改完成"
 tls=$(sed 's://.*::g' /etc/s-box/sb.json | jq -r '.inbounds[1].tls.enabled')
@@ -2797,10 +2814,12 @@ if [ -n "$hy2_ports" ]; then
 hy2deports
 hy2port
 echo $sbfiles | xargs -n1 sed -i "67s/$hy2_port/$port_hy2/"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 else
 hy2port
 echo $sbfiles | xargs -n1 sed -i "67s/$hy2_port/$port_hy2/"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 fi
 blue "Hysteria2端口更改完成"
@@ -2838,10 +2857,12 @@ if [ -n "$tu5_ports" ]; then
 tu5deports
 tu5port
 echo $sbfiles | xargs -n1 sed -i "89s/$tu5_port/$port_tu/"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 else
 tu5port
 echo $sbfiles | xargs -n1 sed -i "89s/$tu5_port/$port_tu/"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 fi
 blue "Tuic5端口更改完成"
@@ -2891,6 +2912,7 @@ else
 uuid=$menu
 fi
 echo $sbfiles | xargs -n1 sed -i "s/$olduuid/$uuid/g"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 blue "已确认uuid (密码)：${uuid}" 
 blue "已确认Vmess的path路径：$(sed 's://.*::g' /etc/s-box/sb.json | jq -r '.inbounds[1].transport.path')"
@@ -2901,6 +2923,7 @@ echo
 else
 vmpath=$menu
 echo $sbfiles | xargs -n1 sed -i "50s#$oldvmpath#$vmpath#g"
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 fi
 blue "已确认Vmess的path路径：$(sed 's://.*::g' /etc/s-box/sb.json | jq -r '.inbounds[1].transport.path')"
@@ -3892,6 +3915,7 @@ sbnh=$(/etc/s-box/sing-box version 2>/dev/null | awk '/version/{print $NF}' 2>/d
 rm -rf /etc/s-box/sb.json
 cp /etc/s-box/sb${num}.json /etc/s-box/sb.json
 if [ -x /usr/bin/sb-users ]; then /usr/bin/sb-users sync >/dev/null 2>&1; fi
+sync_sb_from_template
 restartsb && sbshare > /dev/null 2>&1
 blue "成功升级/切换 Sing-box 内核版本：$(/etc/s-box/sing-box version | awk '/version/{print $NF}')" && sleep 3 && sb
 else
